@@ -1415,10 +1415,6 @@
               <input type="checkbox" id="cfg-autofire" checked />
             </div>
             <div class="hvh-row">
-              <span>Auto-Wallbang (Penetrate Walls)</span>
-              <input type="checkbox" id="cfg-autowall" checked />
-            </div>
-            <div class="hvh-row">
               <span>No-Spread / No-Recoil</span>
               <input type="checkbox" id="cfg-norecoil" checked />
             </div>
@@ -1663,7 +1659,7 @@
       aimbot: true,
       silentAim: true,
       autoFire: true,
-      autoWall: true,
+      autoWall: false,
       noRecoil: true,
       hitbox: 'head',
       fov: 180,
@@ -4103,7 +4099,7 @@
     function populateSettingsForm() {
       const checkboxes = {
         'cfg-aimbot': hvh.aimbot, 'cfg-silent': hvh.silentAim, 'cfg-autofire': hvh.autoFire,
-        'cfg-autowall': hvh.autoWall, 'cfg-norecoil': hvh.noRecoil, 'cfg-esp': hvh.esp,
+        'cfg-norecoil': hvh.noRecoil, 'cfg-esp': hvh.esp,
         'cfg-esp-box': hvh.espBox, 'cfg-esp-skel': hvh.espSkel, 'cfg-esp-hp': hvh.espHp,
         'cfg-esp-name': hvh.espName, 'cfg-esp-snap': hvh.espSnap, 'cfg-tracers': hvh.tracers,
         'cfg-bhop': hvh.bhop, 'cfg-airstrafe': hvh.airStrafe, 'cfg-noflash': hvh.noFlash, 'cfg-aa': hvh.antiAim,
@@ -4186,7 +4182,7 @@
       hvh.aimbot = document.getElementById('cfg-aimbot').checked;
       hvh.silentAim = document.getElementById('cfg-silent').checked;
       hvh.autoFire = document.getElementById('cfg-autofire').checked;
-      hvh.autoWall = document.getElementById('cfg-autowall').checked;
+      hvh.autoWall = false;
       hvh.noRecoil = document.getElementById('cfg-norecoil').checked;
       hvh.hitbox = document.getElementById('cfg-hitbox').value;
       hvh.fov = Number(document.getElementById('cfg-fov').value);
@@ -4243,7 +4239,7 @@
     }
 
     [
-      'cfg-aimbot', 'cfg-silent', 'cfg-autofire', 'cfg-autowall', 'cfg-norecoil',
+      'cfg-aimbot', 'cfg-silent', 'cfg-autofire', 'cfg-norecoil',
       'cfg-hitbox', 'cfg-fov', 'cfg-esp', 'cfg-esp-box', 'cfg-esp-skel',
       'cfg-esp-hp', 'cfg-esp-name', 'cfg-esp-snap', 'cfg-tracers',
       'cfg-skin', 'cfg-knife', 'cfg-gloves', 'cfg-map',
@@ -4485,9 +4481,9 @@
         if (angleDeg > hvh.fov) return;
 
         const visible = hasLineOfSight(origin.x, origin.y, origin.z, aimPos.x, aimPos.y, aimPos.z);
-        if (!visible && !hvh.autoWall) return;
+        if (!visible) return;
 
-        const score = (visible ? 0 : 40) + dist * 0.5 + angleDeg;
+        const score = dist * 0.5 + angleDeg;
         if (score < bestScore) {
           bestScore = score;
           bestTarget = { bot, aimPos, dirToTarget, visible, dist };
@@ -4593,11 +4589,8 @@
         const origin = new THREE.Vector3(player.x, player.y + eyeY, player.z);
 
         let dir;
-        let isWallbangShot = false;
-
         if (rageTarget && hvh.aimbot) {
           dir = rageTarget.dirToTarget.clone();
-          isWallbangShot = !rageTarget.visible && hvh.autoWall;
 
           if (!hvh.silentAim) {
             player.yaw = Math.atan2(-dir.x, -dir.z);
@@ -4623,7 +4616,7 @@
           dir.applyEuler(euler).normalize();
         }
 
-        const hit = performBallisticRaycast(origin, dir, w, player, isWallbangShot);
+        const hit = performBallisticRaycast(origin, dir, w, player);
         sendMultiplayerShot(origin, dir, wId, hit);
 
         if (!hvh.noRecoil) {
@@ -4651,7 +4644,7 @@
       updateHUD();
     }
 
-    function performBallisticRaycast(origin, dir, weapon, shooter, allowWallbang = false) {
+    function performBallisticRaycast(origin, dir, weapon, shooter) {
       let wallDist = weapon.range;
 
       for (let i = 0; i < wallBoxes.length; i++) {
@@ -4662,7 +4655,7 @@
         }
       }
 
-      const maxHitDist = (allowWallbang || (shooter.id === 'player' && hvh.autoWall)) ? weapon.range : wallDist;
+      const maxHitDist = wallDist;
       let closestDist = maxHitDist;
       let hitAgent = null;
       let isHeadshot = false;
@@ -4714,7 +4707,6 @@
 
       if (hitAgent) {
         let dmg = weapon.damage * (isHeadshot ? weapon.hsMult : 1.0);
-        if (penetratedWall) dmg *= 0.85;
         if (hitAgent.armor > 0) {
           const mitigated = isHeadshot && !hitAgent.hasHelmet ? 1.0 : 0.82;
           dmg *= mitigated;
@@ -4748,7 +4740,6 @@
       const weapon = WEAPONS[shot.weapon];
       if (!weapon || roundPhase !== 'LIVE' || !player.alive) return;
       let damage = (Number(shot.damage) || weapon.damage) * (shot.headshot ? weapon.hsMult : 1);
-      if (shot.wallbang) damage *= 0.85;
       if (player.armor > 0) {
         damage *= shot.headshot && !player.hasHelmet ? 1 : 0.82;
         player.armor = Math.max(0, player.armor - Math.round(damage * 0.2));
