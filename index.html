@@ -3485,6 +3485,7 @@
       }
       agent.name = state.name || agent.name;
       agent.team = state.team === 'T' ? 'T' : 'CT';
+      agent.crouching = !!state.crouching;
       agent.hp = Number.isFinite(Number(state.hp)) ? Number(state.hp) : agent.hp;
       agent.armor = Number.isFinite(Number(state.armor)) ? Number(state.armor) : agent.armor;
       agent.alive = !!state.alive;
@@ -4672,21 +4673,28 @@
       targets.forEach((target) => {
         if (!target.alive || target.id === shooter.id || target.team === shooter.team) return;
 
-        const targetEyeY = target.id === 'player' && target.crouching ? 1.15 : 1.66;
-        const headCenter = new THREE.Vector3(target.x, target.y + targetEyeY, target.z);
-        const headDist = intersectRaySphere(origin, dir, headCenter, 0.26);
+        const crouching = !!target.crouching;
+        const headY = crouching ? 1.22 : 1.66;
+        const headCenter = new THREE.Vector3(target.x, target.y + headY, target.z);
+        const headDist = intersectRaySphere(origin, dir, headCenter, 0.24);
         if (headDist !== null && headDist < closestDist) {
           closestDist = headDist;
           hitAgent = target;
           isHeadshot = true;
         }
 
-        const bodyCenter = new THREE.Vector3(target.x, target.y + 0.95, target.z);
-        const bodyDist = intersectRaySphere(origin, dir, bodyCenter, 0.45);
-        if (bodyDist !== null && bodyDist < closestDist) {
-          closestDist = bodyDist;
-          hitAgent = target;
-          isHeadshot = false;
+        // A stack of overlapping spheres approximates the full standing/crouched
+        // character capsule. The old single sphere was too short vertically, so
+        // it missed torso and leg shots more often at long range.
+        const bodyHeights = crouching ? [0.35, 0.68, 0.98] : [0.42, 0.78, 1.12, 1.42];
+        for (const height of bodyHeights) {
+          const bodyCenter = new THREE.Vector3(target.x, target.y + height, target.z);
+          const bodyDist = intersectRaySphere(origin, dir, bodyCenter, 0.36);
+          if (bodyDist !== null && bodyDist < closestDist) {
+            closestDist = bodyDist;
+            hitAgent = target;
+            isHeadshot = false;
+          }
         }
       });
 
