@@ -3409,7 +3409,8 @@
     const multiplayer = {
       app: null, auth: null, db: null, uid: null, roomCode: null,
       playerRef: null, remoteStates: new Map(), remoteAgents: new Map(),
-      joinedAt: 0, stateTimer: null, playersRef: null, shotsRef: null
+      joinedAt: 0, stateTimer: null, playersRef: null, shotsRef: null,
+      processedShots: new Set()
     };
 
     function setMultiplayerStatus(message, isError = false) {
@@ -3466,6 +3467,7 @@
         return;
       }
       let agent = multiplayer.remoteAgents.get(uid);
+      const wasAlive = agent ? agent.alive : null;
       if (!agent) {
         const model = createBotMesh(state.team === 'T' ? 'T' : 'CT');
         scene.add(model.group);
@@ -3490,6 +3492,7 @@
       agent.netTarget = state;
       agent.mesh.visible = agent.alive;
       updateHUD();
+      if (wasAlive && !agent.alive && roundPhase === 'LIVE') checkRoundWinConditions();
     }
 
     function rebuildRemoteAgents() {
@@ -3514,7 +3517,7 @@
       });
     }
 
-    function sendMultiplayerShot(origin, dir, weaponId) {
+    function sendMultiplayerShot(origin, dir, weaponId, result = null) {
       if (!multiplayer.roomCode || !multiplayer.uid || !multiplayer.db) return;
       const shots = multiplayer.db.ref(`rooms/${multiplayer.roomCode}/shots`);
       const shotRef = shots.push();
@@ -3525,6 +3528,11 @@
         weapon: weaponId,
         origin: { x: origin.x, y: origin.y, z: origin.z },
         dir: { x: dir.x, y: dir.y, z: dir.z },
+        victimId: result && result.victimId ? result.victimId : null,
+        damage: result && result.damage ? result.damage : null,
+        distance: result ? result.distance : WEAPONS[weaponId].range,
+        headshot: !!(result && result.headshot),
+        wallbang: !!(result && result.wallbang),
         createdAt: Date.now()
       }).then(() => setTimeout(() => shotRef.remove().catch(() => {}), 8000)).catch((error) => {
         console.warn('Could not send shot to multiplayer room:', error);
@@ -3599,7 +3607,9 @@
         multiplayer.shotsRef = roomRef.child('shots').limitToLast(100);
         multiplayer.shotsRef.on('child_added', (snap) => {
           const shot = snap.val();
-          if (!shot || shot.sender === multiplayer.uid || shot.createdAt < multiplayer.joinedAt - 1000) return;
+          if (!shot || multiplayer.processedShots.has(snap.key) || shot.sender === multiplayer.uid || shot.createdAt < multiplayer.joinedAt - 1000) return;
+          multiplayer.processedShots.add(snap.key);
+          if (multiplayer.processedShots.size > 512) multiplayer.processedShots.delete(multiplayer.processedShots.values().next().value);
           if (roundPhase !== 'LIVE' || !player.alive || !WEAPONS[shot.weapon]) return;
           const shooter = {
             id: shot.sender, name: shot.name || 'PLAYER',
@@ -3607,7 +3617,11 @@
           };
           const origin = new THREE.Vector3(shot.origin.x, shot.origin.y, shot.origin.z);
           const dir = new THREE.Vector3(shot.dir.x, shot.dir.y, shot.dir.z).normalize();
-          performBallisticRaycast(origin, dir, WEAPONS[shot.weapon], shooter, false);
+          const endPoint = origin.clone().addScaledVector(dir, Math.max(0, Math.min(Number(shot.distance) || WEAPONS[shot.weapon].range, WEAPONS[shot.weapon].range)));
+          if (shot.weapon !== 'knife' && hvh.tracers) spawnBulletTracer(origin, endPoint, shot.wallbang ? 0xc084fc : 0xfbbf24);
+          if (shot.victimId === multiplayer.uid && player.alive) {
+            applyOnlineHit(shot, shooter);
+          }
         });
 
         await roomRef.child('players').child(multiplayer.uid).update(multiplayerPlayerState());
@@ -4555,8 +4569,8 @@
         const eyeY = player.crouching ? 1.15 : 1.65;
         const origin = new THREE.Vector3(player.x, player.y + eyeY, player.z);
         const knifeStats = { ...w, damage: isAltFire ? w.altDamage : w.damage };
-        performBallisticRaycast(origin, dir, knifeStats, player, false);
-        sendMultiplayerShot(origin, dir, 'knife');
+        const hit = performBallisticRaycast(origin, dir, knifeStats, player, false);
+        sendMultiplayerShot(origin, dir, 'knife', hit);
         return;
       }
 
@@ -4608,8 +4622,8 @@
           dir.applyEuler(euler).normalize();
         }
 
-        performBallisticRaycast(origin, dir, w, player, isWallbangShot);
-        sendMultiplayerShot(origin, dir, wId);
+        const hit = performBallisticRaycast(origin, dir, w, player, isWallbangShot);
+        sendMultiplayerShot(origin, dir, wId, hit);
 
         if (!hvh.noRecoil) {
           player.recoilOffsetPitch += w.recoilPitch;
@@ -4684,6 +4698,12 @@
         spawnBulletTracer(origin, endPoint, tracerColor);
       }
 
+      if (hitAgent && shooter.id === 'player' && hitAgent.isHuman && multiplayer.uid) {
+        showHitmarker(isHeadshot);
+        if (isHeadshot) audio.playHeadshotDink();
+        return { victimId: hitAgent.id, distance: closestDist, headshot: isHeadshot, wallbang: penetratedWall, damage: weapon.damage };
+      }
+
       if (hitAgent) {
         let dmg = weapon.damage * (isHeadshot ? weapon.hsMult : 1.0);
         if (penetratedWall) dmg *= 0.85;
@@ -4713,6 +4733,25 @@
           handleAgentDeath(hitAgent, shooter, weapon.name, isHeadshot, penetratedWall);
         }
       }
+      return { victimId: null, distance: closestDist, headshot: false, wallbang: false };
+    }
+
+    function applyOnlineHit(shot, killer) {
+      const weapon = WEAPONS[shot.weapon];
+      if (!weapon || roundPhase !== 'LIVE' || !player.alive) return;
+      let damage = (Number(shot.damage) || weapon.damage) * (shot.headshot ? weapon.hsMult : 1);
+      if (shot.wallbang) damage *= 0.85;
+      if (player.armor > 0) {
+        damage *= shot.headshot && !player.hasHelmet ? 1 : 0.82;
+        player.armor = Math.max(0, player.armor - Math.round(damage * 0.2));
+      }
+      player.hp -= Math.round(damage);
+      const vignette = document.getElementById('damage-vignette');
+      vignette.style.opacity = '1';
+      setTimeout(() => { vignette.style.opacity = '0'; }, 180);
+      if (player.hp <= 0) handleAgentDeath(player, killer, weapon.name, !!shot.headshot, !!shot.wallbang);
+      else updateHUD();
+      if (multiplayer.playerRef) multiplayer.playerRef.update(multiplayerPlayerState()).catch((error) => console.warn('Player hit sync failed:', error));
     }
 
     function handleAgentDeath(victim, killer, weaponName, isHeadshot, isWallbang = false) {
