@@ -1,21 +1,13 @@
-# Online play setup
+# Multiplayer for x2
 
-This adds small online rooms to the existing GitHub Pages game. A room can hold up to 10 players. Players use the same map, their positions and shots are synchronized, and Firebase anonymous sign-in protects the room data. Solo mode still uses the original bots. Online rooms use player-versus-player rounds without bots, C4, or grenades.
+The game now has free online rooms using Firebase Realtime Database. Open [the game](https://dax2hs.github.io/x2/), create a room, and share its six-character code with friends. Friends open the same page and enter the code. Each room supports up to 10 players. Solo play with bots remains available; online rounds use PvP without bots, C4, or grenades.
 
-## Set up the free Firebase project
+## Firebase setup already completed
 
-1. In the [Firebase Console](https://console.firebase.google.com/), create a project and keep it on the **Spark** plan. Do not add a billing account.
-2. In **Build → Authentication → Sign-in method**, enable **Anonymous** sign-in.
-3. In **Authentication → Settings → Authorized domains**, add `dax2hs.github.io`.
-4. In **Build → Realtime Database**, create a database. Choose a location and leave it in locked mode until the rules are added.
-5. In the database **Rules** tab, paste the contents of `firebase-rules.json` and publish them.
-6. In **Project settings → General**, register a Web app and copy its Firebase config. In `index.html`, replace the five `PASTE_...` values in `FIREBASE_CONFIG` with the matching `apiKey`, `authDomain`, `databaseURL`, `projectId`, and `appId` values. Use the `databaseURL` shown in the Realtime Database console; its region-specific host may differ from the example placeholder.
-7. Publish the changed `index.html` and `firebase-rules.json` to the GitHub Pages source. Reload the game, create a room, and share the six-character code with a friend. They open the same game page and enter that code.
+The game is connected to the `x2-multiplayer` Firebase project on the **Spark ($0/month)** plan. Its Realtime Database is hosted in Belgium (`europe-west1`). Anonymous sign-in is enabled, `dax2hs.github.io` is an authorized domain, and the database rules restrict access to signed-in players and their own player records. No billing account is attached.
 
-The web API key in Firebase's web config is intended to be visible in browser code. Do not put a service-account key or other private credential in `index.html`. The included rules require anonymous authentication and restrict each player record to its owner.
+The Firebase web API key and app ID appear in the browser code because Firebase web config is public. The database rules provide the access control. Never add a service-account key or other private credential to this repository.
 
-## Free-plan limits
+## Free-plan limits and prototype notes
 
-Firebase currently lists 1 GB stored data, 10 GB/month database downloads, and 100 simultaneous database connections on its no-cost Spark plan. If a Spark quota is exceeded, Firebase turns that product off until the next monthly cycle instead of charging for the overage. This game caps an individual room at 10 players, but total use across all rooms still counts toward the project quota. [Realtime Database billing](https://firebase.google.com/docs/database/usage/billing) · [Spark limits and over-quota behavior](https://firebase.google.com/docs/database/faq-and-troubleshooting)
-
-This is a lightweight friends-play prototype: clients exchange movement and shot events, so it is not cheat-proof and does not use a dedicated authoritative game server. Keep the Firebase project on Spark to avoid usage charges.
+Firebase Spark quotas apply to all players and rooms in the project. This is a lightweight friends-play prototype: clients exchange movement and shot events, so it is not cheat-proof and does not use a dedicated authoritative game server. Keep the Firebase project on Spark to avoid usage charges.
