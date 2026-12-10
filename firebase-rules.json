@@ -1,0 +1,29 @@
+  {
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$roomId": {
+        ".read": "auth != null",
+        "settings": {
+          "mapId": {
+            ".write": "auth != null && (!data.exists() || data.val() === newData.val())",
+            ".validate": "newData.isString() && (newData.val() === 'mirage' || newData.val() === 'dust' || newData.val() === 'inferno')"
+          }
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name','team','inGame','x','y','z','yaw','pitch','hp','armor','alive','weapon','updatedAt']) && newData.child('name').isString() && newData.child('name').val().length <= 24 && (newData.child('team').val() === 'CT' || newData.child('team').val() === 'T') && newData.child('inGame').isBoolean() && newData.child('x').isNumber() && newData.child('x').val() >= -100 && newData.child('x').val() <= 100 && newData.child('y').isNumber() && newData.child('z').isNumber() && newData.child('z').val() >= -100 && newData.child('z').val() <= 100 && newData.child('yaw').isNumber() && newData.child('pitch').isNumber() && newData.child('hp').isNumber() && newData.child('hp').val() >= 0 && newData.child('hp').val() <= 100 && newData.child('armor').isNumber() && newData.child('alive').isBoolean() && newData.child('weapon').isString() && newData.child('updatedAt').isNumber()"
+          }
+        },
+        "shots": {
+          "$shotId": {
+            ".write": "auth != null && ((newData.exists() && newData.child('sender').val() === auth.uid) || (!newData.exists() && data.child('sender').val() === auth.uid))",
+            ".validate": "newData.hasChildren(['sender','name','team','weapon','origin','dir','createdAt']) && newData.child('sender').val() === auth.uid && newData.child('name').isString() && (newData.child('team').val() === 'CT' || newData.child('team').val() === 'T') && newData.child('weapon').isString() && newData.child('origin/x').isNumber() && newData.child('origin/y').isNumber() && newData.child('origin/z').isNumber() && newData.child('dir/x').isNumber() && newData.child('dir/y').isNumber() && newData.child('dir/z').isNumber() && newData.child('createdAt').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}
