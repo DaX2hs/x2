@@ -2724,11 +2724,11 @@
 
     // Firebase web config is public. Realtime Database rules must still require auth.
     const FIREBASE_CONFIG = {
-      apiKey: 'PASTE_FIREBASE_API_KEY',
-      authDomain: 'PASTE_PROJECT_ID.firebaseapp.com',
-      databaseURL: 'https://PASTE_PROJECT_ID-default-rtdb.firebaseio.com',
-      projectId: 'PASTE_PROJECT_ID',
-      appId: 'PASTE_FIREBASE_APP_ID'
+      apiKey: 'AIzaSyBGny6SfcsQJ36uMG1m97cfAe1JxgEKhGg',
+      authDomain: 'x2-multiplayer.firebaseapp.com',
+      databaseURL: 'https://x2-multiplayer-default-rtdb.europe-west1.firebasedatabase.app',
+      projectId: 'x2-multiplayer',
+      appId: '1:858591011046:web:b62fd0d6e72ebf5c15db27'
     };
     const multiplayer = {
       app: null, auth: null, db: null, uid: null, roomCode: null,
@@ -2744,10 +2744,10 @@
     }
 
     function firebaseConfigReady() {
-      return FIREBASE_CONFIG.apiKey !== 'PASTE_FIREBASE_API_KEY' &&
-        FIREBASE_CONFIG.projectId !== 'PASTE_PROJECT_ID' &&
-        FIREBASE_CONFIG.appId !== 'PASTE_FIREBASE_APP_ID' &&
-        FIREBASE_CONFIG.databaseURL.indexOf('PASTE_PROJECT_ID') === -1;
+      return FIREBASE_CONFIG.apiKey !== 'AIzaSyBGny6SfcsQJ36uMG1m97cfAe1JxgEKhGg' &&
+        FIREBASE_CONFIG.projectId !== 'x2-multiplayer' &&
+        FIREBASE_CONFIG.appId !== '1:858591011046:web:b62fd0d6e72ebf5c15db27' &&
+        FIREBASE_CONFIG.databaseURL.indexOf('x2-multiplayer') === -1;
     }
 
     function multiplayerPlayerState() {
